@@ -14,10 +14,10 @@
             "file": "${workspaceFolder}/lab2/index.html"
         },
         {
-            "name": "Launch lab3 (start Live Server first)",
+            "name": "Launch Control_Task (start Live Server first)",
             "type": "chrome",
             "request": "launch",
-            "url": "http://127.0.0.1:5500/lab3/index.html",
+            "url": "http://127.0.0.1:5500/Control_Task/index.html",
             "webRoot": "${workspaceFolder}"
         },
     ]
