@@ -20,5 +20,12 @@
             "url": "http://127.0.0.1:5500/Control_Task/index.html",
             "webRoot": "${workspaceFolder}"
         },
+        {
+            "name": "Launch CGW (start Live Server first)",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://127.0.0.1:5500/CGW/index.html",
+            "webRoot": "${workspaceFolder}"
+        },
     ]
 }
