@@ -2,10 +2,16 @@
     "version": "0.1.0",
     "configurations": [
         {
-            "name": "Launch index.html",
+            "name": "Launch lab1",
             "type": "chrome",
             "request": "launch",
-            "file": "${workspaceFolder}/index.html"
+            "file": "${workspaceFolder}/lab1/index.html"
+        },
+        {
+            "name": "Launch lab2",
+            "type": "chrome",
+            "request": "launch",
+            "file": "${workspaceFolder}/lab2/index.html"
         },
     ]
 }

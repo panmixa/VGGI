@@ -1,0 +1,80 @@
+
+
+// Vertex shader
+const vertexShaderSource = `
+attribute vec3 vertex;
+attribute vec3 normal;
+
+uniform mat4 ModelViewMatrix;
+uniform mat4 NormalMatrix;
+uniform mat4 ModelViewProjectionMatrix;
+
+// Phong shading: the position and the normal are interpolated along
+// the primitive and the illumination is calculated for every pixel
+varying vec3 fragPosition;   // eye space
+varying vec3 fragNormal;     // eye space
+
+void main() {
+    fragPosition = (ModelViewMatrix * vec4(vertex, 1.0)).xyz;
+    fragNormal   = (NormalMatrix * vec4(normal, 0.0)).xyz;
+
+    gl_Position = ModelViewProjectionMatrix * vec4(vertex, 1.0);
+}`;
+
+
+// Fragment shader
+const fragmentShaderSource = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+   precision highp float;
+#else
+   precision mediump float;
+#endif
+
+uniform vec4 color;            // colour of the material
+uniform vec3 lightPosition;    // position of the point light source, eye space
+uniform bool useLighting;      // false: draw with the plain colour (light source marker)
+
+varying vec3 fragPosition;
+varying vec3 fragNormal;
+
+// Intensity of the light source components
+const vec3 lightAmbient  = vec3(0.20, 0.20, 0.20);
+const vec3 lightDiffuse  = vec3(1.00, 1.00, 1.00);
+const vec3 lightSpecular = vec3(1.00, 1.00, 1.00);
+
+// Material
+const vec3  materialSpecular  = vec3(0.60, 0.60, 0.60);
+const float materialShininess = 40.0;
+
+void main() {
+    if (!useLighting) {
+        gl_FragColor = color;
+        return;
+    }
+
+    // interpolated normal is not a unit vector any more
+    vec3 N = normalize(fragNormal);
+
+    // the surface is not closed, so both of its sides are visible:
+    // the back side is lit using the opposite normal
+    if (!gl_FrontFacing) {
+        N = -N;
+    }
+
+    vec3 L = normalize(lightPosition - fragPosition);   // towards the light source
+    vec3 V = normalize(-fragPosition);                  // towards the viewer (the eye is at the origin)
+    vec3 R = reflect(-L, N);                            // reflected ray
+
+    float NdotL = max(dot(N, L), 0.0);
+
+    // Irgb = Ambient + Diffuse + Specular
+    vec3 ambient = lightAmbient * color.rgb;
+    vec3 diffuse = lightDiffuse * color.rgb * NdotL;
+
+    vec3 specular = vec3(0.0);
+    if (NdotL > 0.0) {
+        specular = lightSpecular * materialSpecular * pow(max(dot(R, V), 0.0), materialShininess);
+    }
+
+    gl_FragColor = vec4(ambient + diffuse + specular, color.a);
+}`;
