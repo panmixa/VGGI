@@ -11,31 +11,6 @@ function deg2rad(angle) {
 
 
 // Constructor
-function Model(name) {
-    this.name = name;
-    this.iVertexBuffer = gl.createBuffer();
-    this.count = 0;
-
-    this.BufferData = function(vertices) {
-
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.iVertexBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STREAM_DRAW);
-
-        this.count = vertices.length/3;
-    }
-
-    this.Draw = function() {
-
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.iVertexBuffer);
-        gl.vertexAttribPointer(shProgram.iAttribVertex, 3, gl.FLOAT, false, 0, 0);
-        gl.enableVertexAttribArray(shProgram.iAttribVertex);
-   
-        gl.drawArrays(gl.LINE_STRIP, 0, this.count);
-    }
-}
-
-
-// Constructor
 function ShaderProgram(name, program) {
 
     this.name = name;
@@ -54,10 +29,7 @@ function ShaderProgram(name, program) {
 }
 
 
-/* Draws a colored cube, along with a set of coordinate axes.
- * (Note that the use of the above drawPrimitive function is not an efficient
- * way to draw with WebGL.  Here, the geometry is so simple that it doesn't matter.)
- */
+/* Draws the wireframe of the surface: U polylines and V polylines. */
 function draw() { 
     gl.clearColor(0,0,0,1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -71,7 +43,10 @@ function draw() {
     let rotateToPointZero = m4.axisRotation([0.707,0.707,0], 0.7);
     let translateToPointZero = m4.translation(0,0,-10);
 
-    let matAccum0 = m4.multiply(rotateToPointZero, modelView );
+    /* The surface is bigger than the view volume, so it is scaled down to fit */
+    let scaleToFit = m4.scaling(0.45, 0.45, 0.45);
+
+    let matAccum0 = m4.multiply(rotateToPointZero, m4.multiply(modelView, scaleToFit) );
     let matAccum1 = m4.multiply(translateToPointZero, matAccum0 );
         
     /* Multiply the projection matrix times the modelview matrix to give the
@@ -80,24 +55,13 @@ function draw() {
 
     gl.uniformMatrix4fv(shProgram.iModelViewProjectionMatrix, false, modelViewProjection );
     
-    /* Draw the six faces of a cube, with different colors. */
+    /* U polylines are yellow, V polylines are cyan */
     gl.uniform4fv(shProgram.iColor, [1,1,0,1] );
+    surface.DrawU();
 
-    surface.Draw();
+    gl.uniform4fv(shProgram.iColor, [0,1,1,1] );
+    surface.DrawV();
 }
-
-function CreateSurfaceData()
-{
-    let vertexList = [];
-
-    for (let i=0; i<360; i+=5) {
-        vertexList.push( Math.sin(deg2rad(i)), 1, Math.cos(deg2rad(i)) );
-        vertexList.push( Math.sin(deg2rad(i)), 0, Math.cos(deg2rad(i)) );
-    }
-
-    return vertexList;
-}
-
 
 /* Initialize the WebGL context. Called from init() */
 function initGL() {
@@ -111,7 +75,7 @@ function initGL() {
     shProgram.iColor                     = gl.getUniformLocation(prog, "color");
 
     surface = new Model('Surface');
-    surface.BufferData(CreateSurfaceData());
+    surface.BufferData(CreateSurfaceData(surfaceParams));
 
     gl.enable(gl.DEPTH_TEST);
 }
