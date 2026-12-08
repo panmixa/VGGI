@@ -28,6 +28,10 @@ function ShaderProgram(name, program) {
     this.iAttribVertex = -1;
     // Location of the attribute with a vertex normal.
     this.iAttribNormal = -1;
+    // Location of the attribute with a vertex tangent.
+    this.iAttribTangent = -1;
+    // Location of the texture coordinate attribute variable in the shader program.
+    this.iAttribTexCoords = -1;
     // Location of the uniform specifying a color for the primitive.
     this.iColor = -1;
     // Location of the uniform matrix representing the combined transformation.
@@ -40,6 +44,12 @@ function ShaderProgram(name, program) {
     this.iLightPosition = -1;
     // Location of the uniform that turns the illumination on and off.
     this.iUseLighting = -1;
+    // Location of the TMU0 (diffuse texture)
+    this.iTMU0 = -1;
+    // Location of the TMU1 (specular texture)
+    this.iTMU1 = -1;
+    // Location of the TMU2 (normal texture)
+    this.iTMU2 = -1;
 
     this.Use = function() {
         gl.useProgram(this.prog);
@@ -62,7 +72,7 @@ function setMatrices(projection, modelView) {
 }
 
 
-/* Draws the surface lit by a single point light source
+/* Draws the textured surface lit by a single point light source
  * and a small sphere that shows where the light source is.
  */
 function draw(time) {
@@ -97,10 +107,14 @@ function draw(time) {
     let lightEye = m4.transformPoint(matAccum1, lightWorld);
     gl.uniform3fv(shProgram.iLightPosition, lightEye);
 
+    /* Numbers of the texture mapping units the samplers read from */
+    gl.uniform1i(shProgram.iTMU0, 0);
+    gl.uniform1i(shProgram.iTMU1, 1);
+    gl.uniform1i(shProgram.iTMU2, 2);
+
     /* The surface */
     setMatrices(projection, matAccum1);
     gl.uniform1i(shProgram.iUseLighting, 1);
-    gl.uniform4fv(shProgram.iColor, [0.9, 0.7, 0.1, 1]);
     surface.Draw();
 
     /* The light source marker: moved to the position of the light, not lit */
@@ -132,7 +146,7 @@ function updateSurface() {
 
     CreateSurfaceData(data, surfaceParams, uSteps, vSteps);
 
-    surface.BufferData(data.verticesF32, data.normalsF32, data.indicesU16);
+    surface.BufferData(data);
 }
 
 
@@ -145,22 +159,33 @@ function initGL() {
 
     shProgram.iAttribVertex              = gl.getAttribLocation(prog, "vertex");
     shProgram.iAttribNormal              = gl.getAttribLocation(prog, "normal");
+    shProgram.iAttribTangent             = gl.getAttribLocation(prog, "tangent");
+    shProgram.iAttribTexCoords           = gl.getAttribLocation(prog, "tex");
     shProgram.iModelViewProjectionMatrix = gl.getUniformLocation(prog, "ModelViewProjectionMatrix");
     shProgram.iModelViewMatrix           = gl.getUniformLocation(prog, "ModelViewMatrix");
     shProgram.iNormalMatrix              = gl.getUniformLocation(prog, "NormalMatrix");
     shProgram.iColor                     = gl.getUniformLocation(prog, "color");
     shProgram.iLightPosition             = gl.getUniformLocation(prog, "lightPosition");
     shProgram.iUseLighting               = gl.getUniformLocation(prog, "useLighting");
+    shProgram.iTMU0                      = gl.getUniformLocation(prog, "iTMU0");
+    shProgram.iTMU1                      = gl.getUniformLocation(prog, "iTMU1");
+    shProgram.iTMU2                      = gl.getUniformLocation(prog, "iTMU2");
 
     surface = new Model('Surface');
     updateSurface();
+
+    /* Until an image is loaded its texture is one pixel: grey for the diffuse and
+       specular textures, the "straight up" normal (0, 0, 1) for the normal texture */
+    surface.idTextureDiffuse  = LoadTexture("./textures/diffuse.png",  [128, 128, 128, 255]);
+    surface.idTextureSpecular = LoadTexture("./textures/specular.png", [128, 128, 128, 255]);
+    surface.idTextureNormal   = LoadTexture("./textures/normal.png",   [128, 128, 255, 255]);
 
     let data = {};
 
     CreateSphereData(data, 0.12, 16, 8);
 
     lightMarker = new Model('Light');
-    lightMarker.BufferData(data.verticesF32, data.normalsF32, data.indicesU16);
+    lightMarker.BufferData(data);
 
     gl.enable(gl.DEPTH_TEST);
 }
