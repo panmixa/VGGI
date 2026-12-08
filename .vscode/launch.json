@@ -2,30 +2,10 @@
     "version": "0.1.0",
     "configurations": [
         {
-            "name": "Launch lab1",
+            "name": "Launch index.html",
             "type": "chrome",
             "request": "launch",
-            "file": "${workspaceFolder}/lab1/index.html"
-        },
-        {
-            "name": "Launch lab2",
-            "type": "chrome",
-            "request": "launch",
-            "file": "${workspaceFolder}/lab2/index.html"
-        },
-        {
-            "name": "Launch Control_Task (start Live Server first)",
-            "type": "chrome",
-            "request": "launch",
-            "url": "http://127.0.0.1:5500/Control_Task/index.html",
-            "webRoot": "${workspaceFolder}"
-        },
-        {
-            "name": "Launch CGW (start Live Server first)",
-            "type": "chrome",
-            "request": "launch",
-            "url": "http://127.0.0.1:5500/CGW/index.html",
-            "webRoot": "${workspaceFolder}"
+            "file": "${workspaceFolder}/index.html"
         },
     ]
 }
