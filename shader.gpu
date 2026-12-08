@@ -11,6 +11,9 @@ uniform mat4 ModelViewMatrix;
 uniform mat4 NormalMatrix;
 uniform mat4 ModelViewProjectionMatrix;
 
+// Transformation of the texture coordinates (2D, homogeneous coordinates)
+uniform mat3 TexMatrix;
+
 // Phong shading: everything the illumination needs is interpolated along
 // the primitive and the illumination is calculated for every pixel
 varying vec3 fragPosition;   // eye space
@@ -25,7 +28,8 @@ void main() {
     // a tangent lies in the surface, so it is transformed like the surface itself
     fragTangent  = (ModelViewMatrix * vec4(tangent, 0.0)).xyz;
 
-    fragTexCoord = tex;
+    // texture coordinates are scaled around the user specified point
+    fragTexCoord = (TexMatrix * vec3(tex, 1.0)).xy;
 
     gl_Position = ModelViewProjectionMatrix * vec4(vertex, 1.0);
 }`;

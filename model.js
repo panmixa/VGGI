@@ -1,10 +1,11 @@
 'use strict';
 
 /*
- * Control task (Texturing)
+ * Calculation and Graphics Work (Operations on texture coordinates)
  * Variant 13 - Ruled Rotor Cylindroid
  *              Phong shading, vertex normal = Facet Area Weighted Average,
- *              Gram-Schmidt orthogonalization gives priority to the tangent
+ *              Gram-Schmidt orthogonalization gives priority to the tangent,
+ *              scaling of the texture around a user specified point
  *
  * Parametric equations:
  *     x = (a + b*sin(n*u)) * cos(u) - v*sin(u)

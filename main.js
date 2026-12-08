@@ -3,6 +3,7 @@
 let gl;                         // The webgl context.
 let surface;                    // A surface model
 let lightMarker;                // A small sphere drawn at the position of the light source
+let pointMarker;                // A small sphere drawn at the point the texture is scaled around
 let shProgram;                  // A shader program
 let spaceball;                  // A SimpleRotator object that lets the user rotate the view by mouse.
 
@@ -12,6 +13,24 @@ const lightOrbit = {
     height: 2.0,    // z coordinate of the circle
     speed: 0.8      // angular speed, radians per second
 };
+
+// The point the texture is scaled around. It lives in the (u, v) space of the surface
+// and is moved with the keyboard: A / D along u, W / S along v
+const texPoint = {
+    u: 0.6,         // 0 <= u <= 2*PI
+    v: 0.0,         // -vMax <= v <= vMax
+    uSpeed: 0.8,    // how fast the point moves along u, units of u per second
+    vSpeed: 0.6     // how fast the point moves along v, units of v per second
+};
+
+// How many times the texture is enlarged around the point (set by the slider)
+let texScale = 1.0;
+
+// Codes of the keys that are held down at the moment
+let pressedKeys = {};
+
+// Time of the previous frame, milliseconds
+let lastTime = 0;
 
 function deg2rad(angle) {
     return angle * Math.PI / 180;
@@ -50,6 +69,8 @@ function ShaderProgram(name, program) {
     this.iTMU1 = -1;
     // Location of the TMU2 (normal texture)
     this.iTMU2 = -1;
+    // Location of the uniform matrix transforming the texture coordinates.
+    this.iTexMatrix = -1;
 
     this.Use = function() {
         gl.useProgram(this.prog);
@@ -72,8 +93,71 @@ function setMatrices(projection, modelView) {
 }
 
 
-/* Draws the textured surface lit by a single point light source
- * and a small sphere that shows where the light source is.
+/* 3x3 matrices of 2D transformations in homogeneous coordinates.
+ * The elements are stored column by column, as WebGL expects.
+ */
+function mat3Translation(tx, ty) {
+    return [ 1,  0,  0,
+             0,  1,  0,
+             tx, ty, 1 ];
+}
+
+function mat3Scaling(sx, sy) {
+    return [ sx, 0,  0,
+             0,  sy, 0,
+             0,  0,  1 ];
+}
+
+// The product a * b
+function mat3Multiply(a, b) {
+    let result = new Array(9);
+
+    for (let col = 0; col < 3; col++) {
+        for (let row = 0; row < 3; row++) {
+            result[col*3 + row] = a[0*3 + row] * b[col*3 + 0] +
+                                  a[1*3 + row] * b[col*3 + 1] +
+                                  a[2*3 + row] * b[col*3 + 2];
+        }
+    }
+
+    return result;
+}
+
+
+/* Texture coordinates of the point (u, v) of the surface.
+ * It is the same mapping that CreateSurfaceData uses for the vertices.
+ */
+function texCoordsOfPoint(u, v) {
+    return [
+        surfaceParams.texRepeatU * u / (2 * Math.PI),
+        surfaceParams.texRepeatV * (v + surfaceParams.vMax) / (2 * surfaceParams.vMax)
+    ];
+}
+
+
+/* Scaling of the texture coordinates around the point p:
+ *
+ *     M = T(p) * S(k) * T(-p)
+ *
+ * T(-p) moves the point to the origin, S(k) scales the coordinates
+ * and T(p) moves the point back, so the point itself stays where it was.
+ *
+ * To make the texture image texScale times bigger the texture
+ * coordinates have to be scaled by k = 1 / texScale.
+ */
+function getTexMatrix() {
+    let p = texCoordsOfPoint(texPoint.u, texPoint.v);
+    let k = 1 / texScale;
+
+    return mat3Multiply(mat3Translation(p[0], p[1]),
+           mat3Multiply(mat3Scaling(k, k),
+                        mat3Translation(-p[0], -p[1])));
+}
+
+
+/* Draws the textured surface lit by a single point light source,
+ * a small sphere that shows where the light source is and
+ * a small sphere that shows the point the texture is scaled around.
  */
 function draw(time) {
     gl.clearColor(0,0,0,1);
@@ -114,6 +198,7 @@ function draw(time) {
 
     /* The surface */
     setMatrices(projection, matAccum1);
+    gl.uniformMatrix3fv(shProgram.iTexMatrix, false, getTexMatrix());
     gl.uniform1i(shProgram.iUseLighting, 1);
     surface.Draw();
 
@@ -124,11 +209,42 @@ function draw(time) {
     gl.uniform1i(shProgram.iUseLighting, 0);
     gl.uniform4fv(shProgram.iColor, [1, 1, 1, 1]);
     lightMarker.Draw();
+
+    /* The marker of the point the texture is scaled around:
+       moved to the point (u, v) of the surface, not lit */
+    let pointWorld = RuledRotorCylindroid(texPoint.u, texPoint.v, surfaceParams);
+    let pointMatrix = m4.multiply(matAccum1, m4.translation(pointWorld[0], pointWorld[1], pointWorld[2]));
+
+    setMatrices(projection, pointMatrix);
+    gl.uniform4fv(shProgram.iColor, [0.2, 1, 0.2, 1]);
+    pointMarker.Draw();
 }
 
 
-/* Redraws the scene every frame to make the light source move */
+/* Moves the point along the (u, v) space of the surface while the keys are held down:
+ * A / D - along u, W / S - along v. The point does not leave the surface.
+ * dt: time passed since the previous frame, seconds
+ */
+function movePoint(dt) {
+    if (pressedKeys["KeyA"]) texPoint.u -= texPoint.uSpeed * dt;
+    if (pressedKeys["KeyD"]) texPoint.u += texPoint.uSpeed * dt;
+    if (pressedKeys["KeyS"]) texPoint.v -= texPoint.vSpeed * dt;
+    if (pressedKeys["KeyW"]) texPoint.v += texPoint.vSpeed * dt;
+
+    texPoint.u = Math.min(Math.max(texPoint.u, 0), 2 * Math.PI);
+    texPoint.v = Math.min(Math.max(texPoint.v, -surfaceParams.vMax), surfaceParams.vMax);
+
+    document.getElementById("pointValue").textContent =
+        "u = " + texPoint.u.toFixed(2) + ", v = " + texPoint.v.toFixed(2);
+}
+
+
+/* Redraws the scene every frame to make the light source and the point move */
 function animate(time) {
+    let dt = Math.min((time - lastTime) / 1000, 0.1);
+    lastTime = time;
+
+    movePoint(dt);
     draw(time);
     window.requestAnimationFrame(animate);
 }
@@ -147,6 +263,14 @@ function updateSurface() {
     CreateSurfaceData(data, surfaceParams, uSteps, vSteps);
 
     surface.BufferData(data);
+}
+
+
+/* Reads the scale of the texture set by the slider */
+function updateTexScale() {
+    texScale = parseFloat(document.getElementById("texScale").value);
+
+    document.getElementById("texScaleValue").textContent = texScale.toFixed(2);
 }
 
 
@@ -170,6 +294,7 @@ function initGL() {
     shProgram.iTMU0                      = gl.getUniformLocation(prog, "iTMU0");
     shProgram.iTMU1                      = gl.getUniformLocation(prog, "iTMU1");
     shProgram.iTMU2                      = gl.getUniformLocation(prog, "iTMU2");
+    shProgram.iTexMatrix                 = gl.getUniformLocation(prog, "TexMatrix");
 
     surface = new Model('Surface');
     updateSurface();
@@ -186,6 +311,13 @@ function initGL() {
 
     lightMarker = new Model('Light');
     lightMarker.BufferData(data);
+
+    data = {};
+
+    CreateSphereData(data, 0.10, 16, 8);
+
+    pointMarker = new Model('Point');
+    pointMarker.BufferData(data);
 
     gl.enable(gl.DEPTH_TEST);
 }
@@ -254,6 +386,14 @@ function init() {
 
     document.getElementById("uGranularity").addEventListener("input", updateSurface);
     document.getElementById("vGranularity").addEventListener("input", updateSurface);
+
+    document.getElementById("texScale").addEventListener("input", updateTexScale);
+    updateTexScale();
+
+    /* event.code is the physical key, so the control does not depend on the keyboard layout */
+    window.addEventListener("keydown", (event) => { pressedKeys[event.code] = true;  });
+    window.addEventListener("keyup",   (event) => { pressedKeys[event.code] = false; });
+    window.addEventListener("blur",    ()      => { pressedKeys = {}; });
 
     window.requestAnimationFrame(animate);
 }
